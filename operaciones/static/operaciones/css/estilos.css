@@ -2,11 +2,11 @@
 :root {
   font: 18px/145% system-ui, 'Segoe UI', Roboto, sans-serif;
   letter-spacing: 0.18px;
-  color-scheme: dark;
-  --borde-app: #2e303a;
+  color-scheme: light;
+  --borde-app: #e2ccb4;
 }
 @media (max-width: 1024px) { :root { font-size: 16px; } }
-@media (prefers-color-scheme: light) { :root { --borde-app: #e5e4e7; } }
+@media (prefers-color-scheme: light) { :root { --borde-app: #e2ccb4; } }
 
 .app-root {
   width: 1126px;
@@ -25,15 +25,15 @@ h2 { line-height: 118%; letter-spacing: -0.24px; }
 p { margin: 0; }
 
 /* ---- Estilos de la cafetería (App.css) ---- */
-/* Paleta: pizarrón de cafetería */
+/* Paleta: cafés claros pastel */
 :root {
-  --pizarron: #1f2a26;
-  --panel: #2a3833;
-  --tiza: #f1efe6;
-  --tiza-suave: #b9c2b8;
-  --mantequilla: #f2c14e;
-  --menta: #8fd3b6;
-  --linea: #56675f;
+  --pizarron: #fbf4ea;
+  --panel: #ffffff;
+  --tiza: #3b2114;
+  --tiza-suave: #75594a;
+  --mantequilla: #8a5230;
+  --menta: #bdebd8;
+  --linea: #e2ccb4;
 }
 
 body {
@@ -153,11 +153,11 @@ body {
 
 .button-primary {
   background: var(--mantequilla);
-  color: #2b2100;
+  color: #3b2114;
 }
 
 .button-primary:hover {
-  background: #f7d27a;
+  background: #d8b08a;
 }
 
 .button-secondary {
@@ -167,7 +167,7 @@ body {
 }
 
 .button-secondary:hover {
-  background: rgba(241, 239, 230, 0.1);
+  background: #f1e4d3;
 }
 
 .button-ghost {
@@ -251,8 +251,8 @@ body {
 .title a { color: inherit; text-decoration: none; }
 a.button { display: inline-block; text-decoration: none; }
 .button-sm { padding: 5px 10px; font-size: 0.8rem; }
-.button-danger { background: #e07a5f; color: #2b0f08; }
-.button-danger:hover { background: #ea9680; }
+.button-danger { background: #ffc4b5; color: #6e1f14; }
+.button-danger:hover { background: #ffb09d; }
 .tabla-wrap { overflow-x: auto; }
 .tabla { width: 100%; border-collapse: collapse; text-align: left; }
 .tabla th { color: var(--tiza-suave); font-weight: 600; font-size: 0.9rem; }
@@ -270,3 +270,46 @@ select.input option {
   background: var(--pizarron);
   color: var(--tiza);
 }
+
+.title a { display: inline-flex; align-items: center; gap: 12px; }
+.logo { border-radius: 14px; }
+
+/* ---- Listado y formulario de pedidos ---- */
+.container-ancho { max-width: 1100px; }
+.container-medio { max-width: 760px; }
+.tabla td { vertical-align: top; }
+.tabla .opciones { white-space: nowrap; }
+.tabla .opciones .button + .button { margin-left: 4px; }
+.cafes-lista { list-style: none; margin: 0; padding: 0; min-width: 220px; }
+.cafes-lista li { padding: 4px 0; border-bottom: 1px dotted var(--linea); }
+.cafes-lista li:last-child { border-bottom: none; }
+.cafes-lista .detalle { display: block; font-size: 0.85rem; color: var(--tiza-suave); }
+.subtitulo { margin: 24px 0 4px; color: var(--mantequilla); font-family: Georgia, serif; }
+.nota { color: var(--tiza-suave); font-size: 0.9rem; margin: 0 0 12px; }
+.fila-linea { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 4px 12px; align-items: end;
+  padding: 12px; margin-bottom: 12px; border: 1px solid var(--linea); border-radius: 12px; }
+.fila-linea .campo { min-width: 0; }
+.fila-linea .check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.fila-linea .check input { width: auto; }
+.fila-linea .campo-azucar { grid-column: 1; }
+.fila-linea .campo-quitar { grid-column: 3; justify-self: end; color: #b3362f; }
+@media (max-width: 600px) {
+  .fila-linea { grid-template-columns: 1fr 1fr; }
+  .fila-linea .campo-cafe, .fila-linea .campo-leche { grid-column: 1 / -1; }
+  .fila-linea .campo-quitar { grid-column: 2; }
+}
+
+/* ---- Detalles café pastel ---- */
+body { background: linear-gradient(160deg, #fdf8ec 0%, #f6eadb 50%, #ecdcc8 100%) fixed; min-height: 100vh; }
+.section { box-shadow: 0 8px 24px rgba(59, 33, 20, 0.10); }
+.button { transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s; }
+.button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 33, 20, 0.14); }
+.button-primary { background: #e3c19f; border-color: #c39a73; }
+.button-secondary { background: #f1e4d3; border-color: #d9c2a8; }
+.button-ghost { background: #fffcf7; }
+.input { background: #fffcf7; }
+.tabla th { background: #f1e4d3; color: #3b2114; }
+.tabla tbody tr:hover { background: #f9f0e4; }
+.fila-linea { background: #fffcf7; }
+.ticket { border: 1px solid var(--linea); box-shadow: 0 6px 16px rgba(59, 33, 20, 0.12); }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }

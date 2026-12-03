@@ -34,6 +34,11 @@ class ApiBase(TestCase):
     def lineas(self, cantidad, cafe=None):
         return {'lineas': [{'cafe': (cafe or self.cafe).pk, 'cantidad': cantidad}]}
 
+    def con_opciones(self, **opciones):
+        p = self.pedido_payload()
+        p['lineas'][0].update(opciones)
+        return p
+
     def pedido_payload(self, cantidad=2, cafe=None, **extra):
         """Pedido de un café; ``cafe`` puede ser un id inválido para probar errores."""
         linea = {'cafe': self.cafe.pk if cafe is None else cafe, 'cantidad': cantidad}
@@ -174,7 +179,7 @@ class PedidoTests(ApiBase):
         self.assertEqual((d['subtotal'], d['impuesto_total'], d['descuento_total'], d['total']),
                          ('20.00', '3.20', '2.00', '21.20'))
         self.assertEqual((d['lineas'][0]['cafe_nombre'], d['usuario'], d['es_mayorista']), ('Moka Test', 'ana', False))
-        self.assertEqual((d['leche'], d['azucar']), ('ninguna', False))
+        self.assertEqual((d['lineas'][0]['leche'], d['lineas'][0]['azucar']), ('ninguna', False))
         self.cafe.refresh_from_db()
         self.assertEqual(self.cafe.stock, 18)
 
@@ -252,7 +257,7 @@ class PedidoTests(ApiBase):
             self.pedido_payload(nombre_cliente='N' * 101), self.pedido_payload(cafe=9999),
             self.pedido_payload(cafe='abc'), {'nombre_cliente': 'Ana', 'lineas': []}, {'nombre_cliente': 'Ana'},
             {'lineas': [{'cafe': self.cafe.pk, 'cantidad': 1}]}, {},
-            self.pedido_payload(leche='soya'), self.pedido_payload(azucar='quizas'),
+            self.con_opciones(leche='soya'), self.con_opciones(azucar='quizas'),
             {'nombre_cliente': 'Ana', 'lineas': [{'cantidad': 1}]},
             {'nombre_cliente': 'Ana', 'lineas': 'mocha'},
         ]
@@ -293,20 +298,28 @@ class PedidoVariosCafesTests(ApiBase):
         self.cafe.refresh_from_db(); self.otro.refresh_from_db()
         return self.cafe.stock, self.otro.stock
 
-    def test_pedido_con_varios_cafes_leche_y_azucar(self):
-        r = self.c.post(reverse('pedido-list'), self.payload(leche='almendras', azucar=True), format='json')
+    def test_cada_cafe_lleva_su_propia_leche_y_azucar(self):
+        p = self.payload()
+        p['lineas'][0].update(leche='almendras', azucar=True)  # Moka: almendras y azúcar
+        p['lineas'][1].update(leche='entera', azucar=False)    # Espresso: entera, sin azúcar
+        r = self.c.post(reverse('pedido-list'), p, format='json')
         self.assertEqual(r.status_code, 201, r.content)
         d = r.json()
-        self.assertEqual([(l['cafe_nombre'], l['cantidad']) for l in d['lineas']],
-                         [('Moka Test', 2), ('Espresso Test', 3)])
-        self.assertEqual((d['leche'], d['azucar'], d['cantidad']), ('almendras', True, 5))
+        self.assertEqual([(l['cafe_nombre'], l['cantidad'], l['leche'], l['azucar']) for l in d['lineas']],
+                         [('Moka Test', 2, 'almendras', True), ('Espresso Test', 3, 'entera', False)])
+        self.assertEqual(d['cantidad'], 5)
         self.assertEqual((d['subtotal'], d['total']), ('32.00', '33.92'))  # 20 + 12, +16 % -10 %
         self.assertEqual(self.stock(), (18, 2))
 
+    def test_opciones_omitidas_son_sin_leche_y_sin_azucar(self):
+        d = self.c.post(reverse('pedido-list'), self.payload(), format='json').json()
+        self.assertEqual({(l['leche'], l['azucar']) for l in d['lineas']}, {('ninguna', False)})
+
     def test_las_cuatro_leches_y_sin_leche_son_validas(self):
         for leche in ('ninguna', 'deslactosada', 'entera', 'semidescremada', 'almendras'):
-            r = self.c.post(reverse('pedido-list'), self.payload(leche=leche), format='json')
-            self.assertEqual((r.status_code, r.json()['leche']), (201, leche))
+            p = self.payload(); p['lineas'][0]['leche'] = leche
+            r = self.c.post(reverse('pedido-list'), p, format='json')
+            self.assertEqual((r.status_code, r.json()['lineas'][0]['leche']), (201, leche))
             self.otro.stock = 5; self.otro.save(); self.cafe.stock = 20; self.cafe.save()
 
     def test_un_cafe_sin_existencias_rechaza_todo_el_pedido(self):
@@ -327,11 +340,43 @@ class PedidoVariosCafesTests(ApiBase):
         p = {'nombre_cliente': 'Ana', 'lineas': [{'cafe': self.cafe.pk, 'cantidad': 1}] * 51}
         self.assertEqual(self.c.post(reverse('pedido-list'), p, format='json').status_code, 400)
 
-    def test_patch_de_leche_y_azucar_no_toca_cafes_ni_inventario(self):
+    def test_el_mismo_cafe_con_leche_y_azucar_distintos_para_cada_taza(self):
+        p = {'nombre_cliente': 'Ana', 'lineas': [
+            {'cafe': self.cafe.pk, 'cantidad': 1, 'leche': 'entera', 'azucar': True},
+            {'cafe': self.cafe.pk, 'cantidad': 1, 'leche': 'ninguna', 'azucar': False}]}
+        r = self.c.post(reverse('pedido-list'), p, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        d = r.json()
+        self.assertEqual([(l['cafe_nombre'], l['cantidad'], l['leche'], l['azucar']) for l in d['lineas']],
+                         [('Moka Test', 1, 'entera', True), ('Moka Test', 1, 'ninguna', False)])
+        self.assertEqual((d['cantidad'], d['subtotal']), (2, '20.00'))
+        self.assertEqual(self.stock(), (18, 5))
+        self.assertEqual(self.c.get(reverse('pedido-list'), {'cafe': self.cafe.pk}).json()['count'], 1)
+
+    def test_existencias_cuentan_todas_las_tazas_del_cafe(self):
+        p = {'nombre_cliente': 'Ana', 'lineas': [
+            {'cafe': self.otro.pk, 'cantidad': 3, 'leche': 'entera'},
+            {'cafe': self.otro.pk, 'cantidad': 3}]}  # 6 > 5
+        r = self.c.post(reverse('pedido-list'), p, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual((self.stock(), Pedido.objects.count()), ((20, 5), 0))
+
+    def test_put_reemplaza_las_lineas_y_ajusta_el_inventario(self):
+        p = self.payload(); p['lineas'][1].update(leche='entera', azucar=True)
+        pk = self.c.post(reverse('pedido-list'), p, format='json').json()['id']
+        nuevo = {'nombre_cliente': 'Ana', 'lineas': [
+            {'cafe': self.cafe.pk, 'cantidad': 1, 'leche': 'deslactosada'},
+            {'cafe': self.cafe.pk, 'cantidad': 1}]}
+        r = self.c.put(reverse('pedido-detail', args=[pk]), nuevo, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([(l['cantidad'], l['leche']) for l in r.json()['lineas']],
+                         [(1, 'deslactosada'), (1, 'ninguna')])
+        self.assertEqual(self.stock(), (18, 5))  # Moka: 2 tazas (igual); Espresso se repone
+
+    def test_patch_solo_del_nombre_no_toca_cafes_ni_inventario(self):
         pk = self.c.post(reverse('pedido-list'), self.payload(), format='json').json()['id']
-        r = self.c.patch(reverse('pedido-detail', args=[pk]), {'leche': 'entera', 'azucar': True}, format='json')
-        self.assertEqual((r.status_code, r.json()['leche'], r.json()['azucar']), (200, 'entera', True))
-        self.assertEqual(len(r.json()['lineas']), 2)
+        r = self.c.patch(reverse('pedido-detail', args=[pk]), {'nombre_cliente': 'Ana B.'}, format='json')
+        self.assertEqual((r.status_code, len(r.json()['lineas'])), (200, 2))
         self.assertEqual(self.stock(), (18, 2))
 
     def test_put_quita_un_cafe_y_repone_su_stock(self):

@@ -6,19 +6,22 @@ export default function Ticket({ pedido, restantes = {} }) {
   const fecha = new Date(pedido.fecha).toLocaleString('es-MX')
   return (
     <div className="ticket" aria-label={`Ticket del pedido ${pedido.id}`}>
-      <p className="ticket-titulo">Cafetería</p>
+      <p className="ticket-titulo">Cafetería Minino</p>
       <p className="ticket-linea ticket-centro ticket-sub">Pedido #{pedido.id}</p>
       <p className="ticket-linea ticket-centro ticket-sub">{fecha}</p>
       <div className="ticket-separador" />
       <p className="ticket-linea"><span>Cliente</span><span>{pedido.nombre_cliente}</span></p>
-      {pedido.lineas.map((l) => (
-        <p key={l.cafe} className="ticket-linea">
-          <span>{l.cantidad} × {l.cafe_nombre} ({dinero(l.precio_unitario)})</span>
-          <span>{dinero(Number(l.precio_unitario) * l.cantidad)}</span>
-        </p>
+      {pedido.lineas.map((l, i) => (
+        <div key={i}>
+          <p className="ticket-linea">
+            <span>{l.cantidad} × {l.cafe_nombre} ({dinero(l.precio_unitario)})</span>
+            <span>{dinero(Number(l.precio_unitario) * l.cantidad)}</span>
+          </p>
+          <p className="ticket-linea ticket-sub">
+            <span>&nbsp;&nbsp;{etiquetaLeche(l.leche)} · {l.azucar ? 'con azúcar' : 'sin azúcar'}</span>
+          </p>
+        </div>
       ))}
-      <p className="ticket-linea"><span>Leche</span><span>{etiquetaLeche(pedido.leche)}</span></p>
-      <p className="ticket-linea"><span>Azúcar</span><span>{pedido.azucar ? 'Sí' : 'No'}</span></p>
       <div className="ticket-separador" />
       <p className="ticket-linea"><span>Subtotal</span><span>{dinero(pedido.subtotal)}</span></p>
       <p className="ticket-linea"><span>Impuesto (16%)</span><span>{dinero(pedido.impuesto_total)}</span></p>
@@ -30,7 +33,7 @@ export default function Ticket({ pedido, restantes = {} }) {
         <>
           <div className="ticket-separador" />
           <p className="ticket-linea ticket-centro ticket-sub">Cafés restantes en existencia</p>
-          {pedido.lineas.filter((l) => l.cafe in restantes).map((l) => (
+          {[...new Map(pedido.lineas.filter((l) => l.cafe in restantes).map((l) => [l.cafe, l])).values()].map((l) => (
             <p key={l.cafe} className="ticket-linea ticket-sub"><span>{l.cafe_nombre}</span><span>{restantes[l.cafe]}</span></p>
           ))}
         </>

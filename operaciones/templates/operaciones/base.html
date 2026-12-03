@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/svg+xml" href="{% static 'operaciones/img/favicon.svg' %}">
+  <link rel="icon" type="image/png" href="{% static 'operaciones/img/favicon.png' %}">
   <link rel="stylesheet" href="{% static 'operaciones/css/estilos.css' %}">
-  <title>{% block titulo %}Cafetería: pedidos{% endblock %}</title>
+  <title>{% block titulo %}Cafetería Minino: pedidos{% endblock %}</title>
 </head>
 <body>
 <div class="app-root">
-  <div class="container">
-    <h1 class="title"><a href="{% url 'lista' %}">Cafetería como dice el dicho</a></h1>
+  <div class="container {% block clase_container %}container-ancho{% endblock %}">
+    <h1 class="title"><a href="{% url 'lista' %}"><img class="logo" src="{% static 'operaciones/img/logo.png' %}" alt="" width="64" height="64"> Cafetería Minino</a></h1>
     {% for m in messages %}
       <p class="mensaje{% if m.tags == 'error' %} mensaje-error{% endif %}">{{ m }}</p>
     {% endfor %}

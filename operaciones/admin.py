@@ -17,7 +17,7 @@ class LineaInline(admin.TabularInline):
 
 @admin.register(Pedido)
 class PedidoAdmin(admin.ModelAdmin):
-    list_display = ('id', 'nombre_cliente', 'nombre_cafe', 'leche', 'azucar', 'total', 'es_mayorista', 'fecha')
-    list_filter = ('leche', 'azucar', 'fecha')
+    list_display = ('id', 'nombre_cliente', 'nombre_cafe', 'total', 'es_mayorista', 'fecha')
+    list_filter = ('lineas__leche', 'lineas__azucar', 'fecha')
     search_fields = ('nombre_cliente', 'lineas__cafe__nombre')
     inlines = [LineaInline]

@@ -30,7 +30,10 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>☕ Cafetería como dice el dicho</h1>
+        <h1 className="marca">
+          <img src="/logo.png" alt="" width="64" height="64" />
+          Cafetería Minino
+        </h1>
         {usuario && (
           <div className="sesion">
             <span>{usuario.username}</span>

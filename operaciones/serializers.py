@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import Cafe, LineaPedido, Pedido
+from .models import Cafe, Leche, LineaPedido, Pedido
 from .servicios import ErrorNegocio, actualizar_pedido, crear_pedido
 from .validators import validar_texto_seguro
 
@@ -30,17 +30,19 @@ class LineaPedidoSerializer(serializers.ModelSerializer):
     cafe = serializers.PrimaryKeyRelatedField(queryset=Cafe.objects.all())
     cafe_nombre = serializers.CharField(source='cafe.nombre', read_only=True)
     cantidad = serializers.IntegerField(min_value=1, max_value=MAX_CANTIDAD)
+    # Sin default: si no se indican, se usa "sin leche / sin azúcar" al crear
+    # o se conserva lo anterior al actualizar.
+    leche = serializers.ChoiceField(choices=Leche.choices, required=False)
+    azucar = serializers.BooleanField(required=False)
 
     class Meta:
         model = LineaPedido
-        fields = ['cafe', 'cafe_nombre', 'cantidad', 'precio_unitario']
+        fields = ['cafe', 'cafe_nombre', 'cantidad', 'leche', 'azucar', 'precio_unitario']
         read_only_fields = ['precio_unitario']
 
 
 class PedidoSerializer(serializers.ModelSerializer):
     lineas = LineaPedidoSerializer(many=True, allow_empty=False)
-    leche = serializers.ChoiceField(choices=Pedido.Leche.choices, default=Pedido.Leche.NINGUNA)
-    azucar = serializers.BooleanField(default=False)
     cantidad = serializers.IntegerField(read_only=True)
     resumen = serializers.CharField(source='nombre_cafe', read_only=True)
     usuario = serializers.CharField(source='usuario.username', read_only=True, default=None)
@@ -52,7 +54,7 @@ class PedidoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pedido
         fields = [
-            'id', 'nombre_cliente', 'lineas', 'leche', 'azucar', 'cantidad', 'resumen',
+            'id', 'nombre_cliente', 'lineas', 'cantidad', 'resumen',
             'subtotal', 'impuesto_total', 'descuento_total',
             'total', 'es_mayorista', 'usuario', 'fecha',
         ]

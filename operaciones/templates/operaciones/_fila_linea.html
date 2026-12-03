@@ -1,0 +1,18 @@
+<div class="fila-linea" data-fila>
+  <div class="campo campo-cafe">
+    <label class="label" for="{{ f.cafe.id_for_label }}">Café</label>
+    {{ f.cafe }}
+    {% for e in f.cafe.errors %}<p class="mensaje mensaje-error">{{ e }}</p>{% endfor %}
+  </div>
+  <div class="campo campo-cantidad">
+    <label class="label" for="{{ f.cantidad.id_for_label }}">Cantidad</label>
+    {{ f.cantidad }}
+    {% for e in f.cantidad.errors %}<p class="mensaje mensaje-error">{{ e }}</p>{% endfor %}
+  </div>
+  <div class="campo campo-leche">
+    <label class="label" for="{{ f.leche.id_for_label }}">Leche</label>
+    {{ f.leche }}
+  </div>
+  <label class="check campo-azucar">{{ f.azucar }} Con azúcar</label>
+  <label class="check campo-quitar">{{ f.DELETE }} Quitar</label>
+</div>

@@ -1,4 +1,6 @@
 {% extends 'operaciones/base.html' %}
+{% load static %}
+{% block clase_container %}container-medio{% endblock %}
 {% block contenido %}
 <form method="post" novalidate>
   {% csrf_token %}
@@ -7,17 +9,21 @@
     <p class="line">Impuesto: {{ porcentaje_impuesto }}%</p>
     <p class="line">Descuento: {{ porcentaje_descuento }}%</p>
 
-    {% if form.multiples_cafes %}
-      <p class="mensaje">Este pedido tiene varios cafés; se cambian desde la aplicación de pedidos. Aquí puedes editar el nombre, la leche y el azúcar.</p>
-    {% endif %}
+    <label class="label" for="{{ form.nombre_cliente.id_for_label }}">{{ form.nombre_cliente.label }}</label>
+    {{ form.nombre_cliente }}
+    {% for error in form.nombre_cliente.errors %}<p class="mensaje mensaje-error">{{ error }}</p>{% endfor %}
 
-    {% for campo in form %}
-      <label class="label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-      {{ campo }}
-      {% for error in campo.errors %}
-        <p class="mensaje mensaje-error">{{ error }}</p>
-      {% endfor %}
-    {% endfor %}
+    <h3 class="subtitulo">Cafés del pedido</h3>
+    <p class="nota">Cada fila es un café con su cantidad, su leche y su azúcar. Para que dos tazas del mismo café sean distintas, agrega el café en dos filas.</p>
+    {% for error in errores_formset %}<p class="mensaje mensaje-error">{{ error }}</p>{% endfor %}
+    {% if error_general %}<p class="mensaje mensaje-error">{{ error_general }}</p>{% endif %}
+
+    {{ formset.management_form }}
+    <div id="filas-lineas">
+      {% for f in formset %}{% include 'operaciones/_fila_linea.html' %}{% endfor %}
+    </div>
+    <template id="plantilla-fila">{% with f=formset.empty_form %}{% include 'operaciones/_fila_linea.html' %}{% endwith %}</template>
+    <button type="button" class="button button-secondary" id="agregar-fila">+ Agregar otro café</button>
 
     <div class="actions">
       <button class="button button-primary" type="submit">Guardar</button>
@@ -25,4 +31,5 @@
     </div>
   </div>
 </form>
+<script src="{% static 'operaciones/js/pedido_form.js' %}"></script>
 {% endblock %}

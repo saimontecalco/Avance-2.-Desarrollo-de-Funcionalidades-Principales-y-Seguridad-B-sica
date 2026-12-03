@@ -2657,6 +2657,71 @@
         }
       ],
       "description": "Pruebas de los ataques comunes que pide el avance: inyección SQL y XSS, más asignación masiva y control de acceso."
+    },
+    {
+      "name": "5. Limpieza",
+      "description": "El API no permite borrar productos; el producto creado por esta colección se desactiva (y con stock 0) para que no aparezca en el menú del cliente.",
+      "item": [
+        {
+          "name": "Desactivar el producto de prueba (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Código 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Producto de prueba desactivado: ya no aparece en el menú del cliente\", () => { const j = pm.response.json(); pm.expect(j.activo).to.eql(false); pm.expect(j.stock).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/inventario/{{producto_id}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "inventario",
+                "{{producto_id}}",
+                ""
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activo\": false,\n  \"stock\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [

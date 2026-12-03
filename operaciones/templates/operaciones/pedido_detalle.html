@@ -3,16 +3,15 @@
 <div class="section">
   <h2 class="section-title">Resumen del pedido</h2>
   <div class="ticket">
-    <p class="ticket-titulo">Cafetería</p>
+    <p class="ticket-titulo">Cafetería Minino</p>
     <p class="ticket-linea ticket-centro ticket-sub">Pedido #{{ pedido.pk }}</p>
     <p class="ticket-linea ticket-centro ticket-sub">{{ pedido.fecha|date:"d/m/Y, H:i:s" }}</p>
     <div class="ticket-separador"></div>
     <p class="ticket-linea"><span>Cliente</span><span>{{ pedido.nombre_cliente }}</span></p>
     {% for l in pedido.lineas.all %}
     <p class="ticket-linea"><span>{{ l.cantidad }} × {{ l.cafe.nombre }} (${{ l.precio_unitario }})</span><span>${{ l.importe }}</span></p>
+    <p class="ticket-linea ticket-sub"><span>&nbsp;&nbsp;{{ l.get_leche_display }} · {% if l.azucar %}con azúcar{% else %}sin azúcar{% endif %}</span></p>
     {% endfor %}
-    <p class="ticket-linea"><span>Leche</span><span>{{ pedido.get_leche_display }}</span></p>
-    <p class="ticket-linea"><span>Azúcar</span><span>{% if pedido.azucar %}Sí{% else %}No{% endif %}</span></p>
     <div class="ticket-separador"></div>
     <p class="ticket-linea"><span>Subtotal</span><span>${{ pedido.subtotal }}</span></p>
     <p class="ticket-linea"><span>Impuesto (16%)</span><span>${{ pedido.impuesto_total }}</span></p>

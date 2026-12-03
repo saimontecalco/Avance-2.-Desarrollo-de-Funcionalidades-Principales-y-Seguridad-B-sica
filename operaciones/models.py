@@ -41,15 +41,16 @@ class Cafe(models.Model):
         return self.nombre
 
 
-class Pedido(models.Model):
-    """Pedido de un cliente: uno o varios cafés (``lineas``) más leche y azúcar."""
+class Leche(models.TextChoices):
+    NINGUNA = 'ninguna', 'Sin leche'
+    DESLACTOSADA = 'deslactosada', 'Deslactosada'
+    ENTERA = 'entera', 'Entera'
+    SEMIDESCREMADA = 'semidescremada', 'Semidescremada'
+    ALMENDRAS = 'almendras', 'De almendras'
 
-    class Leche(models.TextChoices):
-        NINGUNA = 'ninguna', 'Sin leche'
-        DESLACTOSADA = 'deslactosada', 'Deslactosada'
-        ENTERA = 'entera', 'Entera'
-        SEMIDESCREMADA = 'semidescremada', 'Semidescremada'
-        ALMENDRAS = 'almendras', 'De almendras'
+
+class Pedido(models.Model):
+    """Pedido de un cliente: uno o varios cafés (``lineas``) cada uno con su leche y su azúcar."""
 
     nombre_cliente = models.CharField(
         'Nombre del cliente', max_length=100, validators=[validar_texto_seguro]
@@ -59,10 +60,6 @@ class Pedido(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, editable=False,
         on_delete=models.SET_NULL, related_name='pedidos',
     )
-    leche = models.CharField(
-        'Leche', max_length=20, choices=Leche.choices, default=Leche.NINGUNA
-    )
-    azucar = models.BooleanField('Con azúcar', default=False)
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -84,7 +81,7 @@ class Pedido(models.Model):
 
     @property
     def nombre_cafe(self):
-        return ', '.join(f'{l.cantidad} × {l.cafe.nombre}' for l in self.lineas_lista)
+        return ', '.join(l.descripcion for l in self.lineas_lista)
 
     @property
     def subtotal(self):
@@ -117,6 +114,11 @@ class LineaPedido(models.Model):
     cantidad = models.PositiveIntegerField(
         'Cantidad', validators=[MinValueValidator(1)]
     )
+    # Cada café del pedido lleva su propia leche y su propio azúcar.
+    leche = models.CharField(
+        'Leche', max_length=20, choices=Leche.choices, default=Leche.NINGUNA
+    )
+    azucar = models.BooleanField('Con azúcar', default=False)
     # Precio del café al momento del pedido: si el menú cambia después,
     # los pedidos anteriores conservan su total original.
     precio_unitario = models.DecimalField(max_digits=8, decimal_places=2, editable=False)
@@ -124,11 +126,18 @@ class LineaPedido(models.Model):
     class Meta:
         ordering = ['id']
         constraints = [
-            models.UniqueConstraint(fields=['pedido', 'cafe'], name='un_cafe_por_pedido'),
+            # Un mismo café puede repetirse en el pedido si cambian su leche o su azúcar.
+            models.UniqueConstraint(
+                fields=['pedido', 'cafe', 'leche', 'azucar'], name='una_linea_por_cafe_y_opciones'),
         ]
 
     def __str__(self):
-        return f'{self.cantidad} × {self.cafe.nombre}'
+        return self.descripcion
+
+    @property
+    def descripcion(self):
+        extras = [self.get_leche_display().lower(), 'con azúcar' if self.azucar else 'sin azúcar']
+        return f'{self.cantidad} × {self.cafe.nombre} ({", ".join(extras)})'
 
     def save(self, *args, **kwargs):
         if self.precio_unitario is None:

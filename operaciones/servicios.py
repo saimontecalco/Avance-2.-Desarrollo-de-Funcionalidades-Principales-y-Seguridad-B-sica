@@ -7,7 +7,7 @@ ni inconsistente, ya sea que el pedido venga del sitio web o de la API.
 from django.db import transaction
 from django.db.models import F
 
-from .models import Cafe, LineaPedido, Pedido
+from .models import Cafe, Leche, LineaPedido, Pedido
 
 
 class ErrorNegocio(Exception):
@@ -20,15 +20,32 @@ class ErrorNegocio(Exception):
 
 
 def _unir_lineas(lineas):
-    """{cafe_pk: (cafe, cantidad)}. Si un café se repite, suma sus cantidades."""
+    """Agrupa por (café, leche, azúcar): ``{clave: {'cafe', 'cantidad', 'leche', 'azucar'}}``.
+
+    Un mismo café puede aparecer en varias líneas con opciones distintas (p. ej. un americano
+    con leche entera y azúcar y otro sin nada). Las líneas con las mismas opciones se suman.
+    """
     unidas = {}
     for l in lineas:
-        cafe, cantidad = l['cafe'], l['cantidad']
-        previo = unidas.get(cafe.pk, (cafe, 0))[1]
-        unidas[cafe.pk] = (cafe, previo + cantidad)
+        leche = l.get('leche') or Leche.NINGUNA
+        azucar = bool(l.get('azucar'))
+        clave = (l['cafe'].pk, leche, azucar)
+        if clave in unidas:
+            unidas[clave]['cantidad'] += l['cantidad']
+        else:
+            unidas[clave] = {'cafe': l['cafe'], 'cantidad': l['cantidad'],
+                             'leche': leche, 'azucar': azucar}
     if not unidas:
         raise ErrorNegocio('lineas', 'Elige al menos un café.')
     return unidas
+
+
+def _por_cafe(unidas):
+    """Total de tazas por café: ``{cafe_pk: cantidad}`` (el inventario es por café)."""
+    totales = {}
+    for (pk, _, _), l in unidas.items():
+        totales[pk] = totales.get(pk, 0) + l['cantidad']
+    return totales
 
 
 def _bloquear_cafes(pks):
@@ -48,64 +65,67 @@ def _validar_linea(cafe, cantidad, disponible, *, exigir_activo):
 
 
 @transaction.atomic
-def crear_pedido(*, nombre_cliente, lineas, leche=Pedido.Leche.NINGUNA, azucar=False, usuario=None):
-    """``lineas``: lista de ``{'cafe': Cafe, 'cantidad': int}`` (uno o más cafés)."""
+def crear_pedido(*, nombre_cliente, lineas, usuario=None):
+    """``lineas``: lista de ``{'cafe': Cafe, 'cantidad': int, 'leche': str, 'azucar': bool}``.
+
+    Cada taza puede llevar su propia leche y azúcar: basta con repetir el café en líneas
+    con opciones distintas. Sin indicarlas, es sin leche y sin azúcar.
+    """
     unidas = _unir_lineas(lineas)
-    bloqueados = _bloquear_cafes(unidas)
-    for pk, (_, cantidad) in unidas.items():
+    totales = _por_cafe(unidas)
+    bloqueados = _bloquear_cafes(totales)
+    for pk, cantidad in totales.items():
         _validar_linea(bloqueados[pk], cantidad, bloqueados[pk].stock, exigir_activo=True)
 
-    pedido = Pedido.objects.create(
-        nombre_cliente=nombre_cliente, leche=leche, azucar=azucar, usuario=usuario)
-    for pk, (_, cantidad) in unidas.items():
-        cafe = bloqueados[pk]
+    pedido = Pedido.objects.create(nombre_cliente=nombre_cliente, usuario=usuario)
+    for pk, cantidad in totales.items():
         Cafe.objects.filter(pk=pk).update(stock=F('stock') - cantidad)
+    for l in unidas.values():
+        cafe = bloqueados[l['cafe'].pk]
         LineaPedido.objects.create(
-            pedido=pedido, cafe=cafe, cantidad=cantidad, precio_unitario=cafe.precio)
+            pedido=pedido, cafe=cafe, cantidad=l['cantidad'], precio_unitario=cafe.precio,
+            leche=l['leche'], azucar=l['azucar'])
     return pedido
 
 
 @transaction.atomic
-def actualizar_pedido(pedido, *, nombre_cliente=None, lineas=None, leche=None, azucar=None):
-    """Actualiza un pedido; si cambian los cafés, reajusta existencias por diferencia."""
+def actualizar_pedido(pedido, *, nombre_cliente=None, lineas=None):
+    """Actualiza un pedido; si se envían ``lineas``, reemplazan a las anteriores
+    y las existencias se reajustan por diferencia."""
     pedido = Pedido.objects.select_for_update().get(pk=pedido.pk)
 
     if lineas is not None:
         nuevas = _unir_lineas(lineas)
-        previas = {l.cafe_id: l for l in pedido.lineas.all()}
-        bloqueados = _bloquear_cafes(set(nuevas) | set(previas))
+        totales = _por_cafe(nuevas)
+        previas = list(pedido.lineas.all())
+        antes = {}
+        precio_previo = {}
+        for l in previas:
+            antes[l.cafe_id] = antes.get(l.cafe_id, 0) + l.cantidad
+            precio_previo.setdefault(l.cafe_id, l.precio_unitario)
+        bloqueados = _bloquear_cafes(set(totales) | set(antes))
 
-        for pk, (_, cantidad) in nuevas.items():
+        for pk, cantidad in totales.items():
             cafe = bloqueados[pk]
-            apartado = previas[pk].cantidad if pk in previas else 0  # lo apartado vuelve a estar libre
-            # Un café ya incluido en el pedido puede conservarse aunque se haya desactivado.
-            _validar_linea(cafe, cantidad, cafe.stock + apartado, exigir_activo=pk not in previas)
+            # Lo apartado por este pedido vuelve a estar libre. Un café que ya estaba en el
+            # pedido puede conservarse aunque se haya desactivado.
+            _validar_linea(cafe, cantidad, cafe.stock + antes.get(pk, 0), exigir_activo=pk not in antes)
 
-        for pk in set(nuevas) | set(previas):
-            antes = previas[pk].cantidad if pk in previas else 0
-            ahora = nuevas[pk][1] if pk in nuevas else 0
-            if antes != ahora:
-                Cafe.objects.filter(pk=pk).update(stock=F('stock') + antes - ahora)
+        for pk in set(totales) | set(antes):
+            diferencia = antes.get(pk, 0) - totales.get(pk, 0)
+            if diferencia:
+                Cafe.objects.filter(pk=pk).update(stock=F('stock') + diferencia)
 
-        for pk, linea in previas.items():
-            if pk not in nuevas:
-                linea.delete()
-        for pk, (_, cantidad) in nuevas.items():
-            if pk in previas:  # conserva el precio con el que se pidió
-                if previas[pk].cantidad != cantidad:
-                    previas[pk].cantidad = cantidad
-                    previas[pk].save(update_fields=['cantidad'])
-            else:
-                LineaPedido.objects.create(
-                    pedido=pedido, cafe=bloqueados[pk], cantidad=cantidad,
-                    precio_unitario=bloqueados[pk].precio)
+        pedido.lineas.all().delete()
+        for l in nuevas.values():
+            pk = l['cafe'].pk
+            LineaPedido.objects.create(  # conserva el precio con el que se pidió ese café
+                pedido=pedido, cafe=bloqueados[pk], cantidad=l['cantidad'],
+                precio_unitario=precio_previo.get(pk, bloqueados[pk].precio),
+                leche=l['leche'], azucar=l['azucar'])
 
     if nombre_cliente is not None:
         pedido.nombre_cliente = nombre_cliente
-    if leche is not None:
-        pedido.leche = leche
-    if azucar is not None:
-        pedido.azucar = azucar
     pedido.save()
     return pedido
 
